@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "made-up-example-token-0001" }
+    },
+    "search": {
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer made-up-example-token-0002" }
+    }
+  }
+}

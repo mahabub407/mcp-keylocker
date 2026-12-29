@@ -1,0 +1,24 @@
+# Claude Code settings and history stay local
+.claude/
+.claude
+CLAUDE.local.md
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# Leftovers from trying the tool on a config inside this folder
+*.keylocker-test
+.keylocker-*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
