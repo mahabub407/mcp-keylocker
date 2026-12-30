@@ -11,11 +11,12 @@ command stops with an error.
 
 from __future__ import annotations
 
+import queue
 import re
 import shutil
 import subprocess
 import threading
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from .util import IS_MACOS, IS_WINDOWS, KeylockerError
 
@@ -163,8 +164,19 @@ class SecretService(PartedKeychain):
 # ------------------------------------------------------------------ macOS --
 
 
+def in_time(call: Callable[[], int], seconds: float, message: str) -> int:
+    """Run a system call that may be waiting for a dialog nobody can see."""
+    done: "queue.Queue[int]" = queue.Queue()
+    threading.Thread(target=lambda: done.put(call()), daemon=True).start()
+    try:
+        return done.get(timeout=seconds)
+    except queue.Empty:
+        raise KeychainError(message) from None
+
+
 class MacKeychain(Keychain):
     label = "macOS Keychain"
+    TIMEOUT = 60  # a password or permission dialog may be waiting for the user
 
     NOT_FOUND = -25300
     DUPLICATE = -25299
@@ -194,6 +206,7 @@ class MacKeychain(Keychain):
             (self.cf, "CFDataGetBytePtr", vp, [vp]),
             (self.cf, "CFDictionaryCreate", vp, [vp, ctypes.POINTER(vp), ctypes.POINTER(vp), lng, vp, vp]),
             (self.cf, "CFRelease", None, [vp]),
+            (self.cf, "CFRetain", vp, [vp]),
             (self.sec, "SecItemAdd", ctypes.c_int32, [vp, vp]),
             (self.sec, "SecItemUpdate", ctypes.c_int32, [vp, vp]),
             (self.sec, "SecItemCopyMatching", ctypes.c_int32, [vp, ctypes.POINTER(vp)]),
@@ -234,6 +247,23 @@ class MacKeychain(Keychain):
             ("kSecAttrAccount", name),
         ]
 
+    def _call(self, fn, *args) -> int:
+        held = [a for a in args if isinstance(a, int)]  # a call that outlives its time limit still needs these
+        for a in held:
+            self.cf.CFRetain(a)
+
+        def call() -> int:
+            try:
+                return fn(*args)
+            finally:
+                for a in held:
+                    self.cf.CFRelease(a)
+
+        return in_time(
+            call, self.TIMEOUT,
+            "The macOS Keychain didn't answer in 60 seconds. It may be locked or showing a dialog; answer it and try again.",
+        )
+
     def _fail(self, status: int) -> KeychainError:
         return KeychainError("macOS Keychain error: " + self.REASONS.get(status, f"code {status}"))
 
@@ -242,7 +272,7 @@ class MacKeychain(Keychain):
         q = self._dict(self._query(name) + [("kSecReturnData", true), ("kSecMatchLimit", self._const("kSecMatchLimitOne"))])
         out = self.ct.c_void_p()
         try:
-            status = self.sec.SecItemCopyMatching(q, self.ct.byref(out))
+            status = self._call(self.sec.SecItemCopyMatching, q, self.ct.byref(out))
         finally:
             self.cf.CFRelease(q)
         if status == self.NOT_FOUND:
@@ -259,13 +289,13 @@ class MacKeychain(Keychain):
         raw = value.encode("utf-8")
         item = self._dict(self._query(name) + [("kSecAttrLabel", f"MCP key {name}"), ("kSecValueData", raw)])
         try:
-            status = self.sec.SecItemAdd(item, None)
+            status = self._call(self.sec.SecItemAdd, item, None)
         finally:
             self.cf.CFRelease(item)
         if status == self.DUPLICATE:
             q, change = self._dict(self._query(name)), self._dict([("kSecValueData", raw)])
             try:
-                status = self.sec.SecItemUpdate(q, change)
+                status = self._call(self.sec.SecItemUpdate, q, change)
             finally:
                 self.cf.CFRelease(q)
                 self.cf.CFRelease(change)
@@ -275,7 +305,7 @@ class MacKeychain(Keychain):
     def delete(self, name: str) -> bool:
         q = self._dict(self._query(name))
         try:
-            status = self.sec.SecItemDelete(q)
+            status = self._call(self.sec.SecItemDelete, q)
         finally:
             self.cf.CFRelease(q)
         if status == self.NOT_FOUND:

@@ -39,9 +39,15 @@ def test_round_trip(real, value):
 
 def test_whole_flow_with_the_installed_command(home, real):
     """scan, move, start both kinds of server, restore: separate processes, real keychain."""
-    def kl(*args):
-        p = subprocess.run([sys.executable, "-m", "mcp_keylocker", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60,
-                           env={**os.environ, "PYTHONPATH": str(Path(__file__).parent.parent / "src")})
+    own = {"PYTHONPATH": str(Path(__file__).parent.parent / "src")}
+    if sys.platform == "darwin":  # macOS finds the login keychain through HOME, so that has to be the real one
+        import pwd
+
+        own["HOME"] = pwd.getpwuid(os.getuid()).pw_dir
+
+    def kl(command, *args):
+        p = subprocess.run([sys.executable, "-m", "mcp_keylocker", command, str(cfg), *args], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=90, env={**os.environ, **own})
         return p.returncode, p.stdout.decode("utf-8", "replace")
 
     r = Remote("session")
@@ -57,7 +63,7 @@ def test_whole_flow_with_the_installed_command(home, real):
         assert GITHUB not in cfg.read_text("utf-8") + out and TOKEN not in cfg.read_text("utf-8") + out
         servers = json.loads(cfg.read_text("utf-8"))["mcpServers"]
         for s in servers.values():
-            s["env"] = {**s.get("env", {}), "PYTHONPATH": str(Path(__file__).parent.parent / "src")}
+            s["env"] = {**s.get("env", {}), **own}
         answers, err = talk(servers["gh"], [INIT, READY, {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}])
         assert json.loads(answers[1]["result"]["content"][0]["text"])["env"]["GITHUB_TOKEN"] == GITHUB, err
         answers, err = talk(servers["web"], [INIT, READY, {"jsonrpc": "2.0", "id": 1, "method": "ping"}])
