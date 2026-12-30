@@ -62,3 +62,27 @@ def test_args(args, i, secret):
 def test_ordinary_args():
     args = ["-y", "@modelcontextprotocol/server-filesystem", "/home/me/token", "--port", "8080", "--max-tokens", "100000", "-e", "GITHUB_TOKEN"]
     assert not any(detect.in_arg(args, i) for i in range(len(args)))
+
+
+@pytest.mark.parametrize("token", [
+    "gsk_" + "a1B2" * 6,
+    "xai-" + "c3D4" * 6,
+    "pplx-" + "e5F6" * 6,
+    "SG." + "a1B2c3D4e5F6g7H8" + "." + "i9J0k1L2m3N4o5P6",
+    "glsa_" + "q7R8_" * 5,
+])
+def test_provider_key_shapes_in_args(token):
+    h = detect.in_arg([token], 0)
+    assert h is not None and h.secret == token
+
+
+@pytest.mark.parametrize("word", [
+    "gsk_test",
+    "xai-example",
+    "pplx-docs",
+    "SG.test",
+    "glsa_name",
+])
+def test_ordinary_words_with_provider_prefixes_ignored(word):
+    assert detect.in_arg([word], 0) is None
+    assert not detect.looks_secret("VALUE", word)
