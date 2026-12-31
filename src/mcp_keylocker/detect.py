@@ -19,6 +19,8 @@ SHAPES = re.compile(
     r"|ntn_[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{30,}|lin_api_[A-Za-z0-9]{20,}"
     r"|hf_[A-Za-z0-9]{20,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{40,}|tvly-[A-Za-z0-9_-]{16,}"
     r"|figd_[A-Za-z0-9_-]{20,}|sbp_[a-f0-9]{30,}|dop_v1_[a-f0-9]{40,}|ATATT[A-Za-z0-9_=-]{20,}"
+    r"|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,}"
+    r"|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|glsa_[A-Za-z0-9_]{20,}"
     r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
 )
